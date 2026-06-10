@@ -1,0 +1,65 @@
+apiVersion: v1
+kind: List
+items:
+  # ImageStream to store the built image
+  - apiVersion: image.openshift.io/v1
+    kind: ImageStream
+    metadata:
+      name: go-web-app
+      namespace: myproject
+      labels:
+        app: go-web-app
+    spec:
+      lookupPolicy:
+        local: false
+
+  # BuildConfig with Docker multi-stage strategy
+  - apiVersion: build.openshift.io/v1
+    kind: BuildConfig
+    metadata:
+      name: go-web-app-build
+      namespace: myproject
+      labels:
+        app: go-web-app
+    spec:
+      # Docker build strategy
+      strategy:
+        type: Docker
+        dockerStrategy:
+          # Path to Dockerfile
+          dockerfilePath: Dockerfile.multistage
+          # Force pull base images to ensure latest
+          forcePull: true
+      
+      # Source code location
+      source:
+        type: Git
+        git:
+          uri: https://github.com/your-username/go-web-app.git
+          ref: main
+        # If Dockerfile is in subdirectory
+        contextDir: /
+      
+      # Where to push the built image
+      output:
+        to:
+          kind: ImageStreamTag
+          name: go-web-app:latest
+      
+      # When to trigger builds
+      triggers:
+        - type: ConfigChange
+        - type: ImageChange
+      
+      # Build resource limits
+      resources:
+        limits:
+          cpu: "1"
+          memory: 2Gi
+        requests:
+          cpu: "500m"
+          memory: 1Gi
+      
+      # Keep last 3 successful builds
+      successfulBuildsHistoryLimit: 3
+      failedBuildsHistoryLimit: 2

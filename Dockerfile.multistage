@@ -1,0 +1,51 @@
+# ============================================
+# STAGE 1: Build Stage
+# ============================================
+# Use official Go image for building
+FROM golang:1.20 as builder
+
+# Set working directory inside the builder container
+WORKDIR /build
+
+# Copy go.mod first (for better caching)
+COPY go.mod ./
+
+# Download dependencies
+RUN go mod download
+
+# Copy the source code
+COPY main.go ./
+
+# Build the application
+# CGO_ENABLED=0: Build a static binary
+# -ldflags="-w -s": Strip debug information to reduce size
+RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-w -s" -o app main.go
+
+# ============================================
+# STAGE 2: Runtime Stage
+# ============================================
+# Use minimal base image for running
+FROM registry.access.redhat.com/ubi8/ubi-minimal:latest
+
+# Set working directory
+WORKDIR /app
+
+# Copy ONLY the compiled binary from builder stage
+# This is the key: we don't copy build tools, source code, or dependencies
+COPY --from=builder /build/app .
+
+# Create a non-root user for security
+RUN microdnf install -y shadow-utils && \
+    useradd -u 1001 -r -g 0 -s /sbin/nologin -c "App user" appuser && \
+    chown -R 1001:0 /app && \
+    chmod -R g=u /app && \
+    microdnf clean all
+
+# Switch to non-root user
+USER 1001
+
+# Expose port
+EXPOSE 8080
+
+# Run the application
+CMD ["./app"]
